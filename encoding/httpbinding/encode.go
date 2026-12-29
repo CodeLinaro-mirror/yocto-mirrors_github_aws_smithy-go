@@ -25,6 +25,9 @@ type Encoder struct {
 
 	query  url.Values
 	header http.Header
+
+	// unused slots for header values, see takeSlot
+	headerSlots []string
 }
 
 // NewEncoder creates a new encoder from the passed in request. It assumes that
@@ -87,12 +90,16 @@ func (e *Encoder) Encode(req *http.Request) (*http.Request, error) {
 
 // AddHeader returns a HeaderValue for appending to the given header name
 func (e *Encoder) AddHeader(key string) HeaderValue {
-	return newHeaderValue(e.header, key, true)
+	hv := newHeaderValue(e.header, key, true)
+	hv.slab = &e.headerSlots
+	return hv
 }
 
 // SetHeader returns a HeaderValue for setting the given header name
 func (e *Encoder) SetHeader(key string) HeaderValue {
-	return newHeaderValue(e.header, key, false)
+	hv := newHeaderValue(e.header, key, false)
+	hv.slab = &e.headerSlots
+	return hv
 }
 
 // Headers returns a Header used for encoding headers with the given prefix

@@ -34,6 +34,7 @@ type HeaderValue struct {
 	header http.Header
 	key    string
 	append bool
+	slab   *[]string
 }
 
 func newHeaderValue(header http.Header, key string, append bool) HeaderValue {
@@ -41,11 +42,30 @@ func newHeaderValue(header http.Header, key string, append bool) HeaderValue {
 }
 
 func (h HeaderValue) modifyHeader(value string) {
-	if h.append {
-		h.header[h.key] = append(h.header[h.key], value)
-	} else {
-		h.header[h.key] = append(h.header[h.key][:0], value)
+	vs := h.header[h.key]
+	switch {
+	case cap(vs) == 0 && h.slab != nil:
+		vs = takeSlot(h.slab, len(h.header), value)
+	case h.append:
+		vs = append(vs, value)
+	default:
+		vs = append(vs[:0], value)
 	}
+	h.header[h.key] = vs
+}
+
+// takeSlot returns a one-value slice carved from the free slots in slab, so
+// that setting many headers does not allocate once per header. The slice has
+// a capacity of 1, so appending to it copies it rather than writing into the
+// next header's slot. The refill size follows the header count n.
+func takeSlot(slab *[]string, n int, v string) []string {
+	if len(*slab) == 0 {
+		*slab = make([]string, min(max(n, 2), 8))
+	}
+	vs := (*slab)[:1:1]
+	*slab = (*slab)[1:]
+	vs[0] = v
+	return vs
 }
 
 // String encodes the value v as the header string value
